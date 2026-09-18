@@ -1,0 +1,16 @@
+HiveAI Router
+Copyright (c) 2026 Weir Social. All rights reserved.
+
+HiveAI Router is a proprietary software product of Weir Social. It
+contains no third-party runtime dependencies: the binary is built
+entirely from the Go standard library and this repository's own source
+code.
+
+Design credit: the product's routing and fallback concepts (provider
+pools, multi-account rotation, tiered fallback) were informed by a
+survey of publicly documented gateways, including 9Router (MIT,
+github.com/decolua/9router). No source code from any third-party
+project is included in this repository.
+
+Replace "Weir Social" above with the exact registered legal name of the
+Company before first commercial distribution.

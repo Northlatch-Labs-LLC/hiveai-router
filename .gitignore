@@ -1,0 +1,9 @@
+/hiveai-router
+/hiveai-router.exe
+release/
+*.test
+/config.json
+.DS_Store
+.idea/
+.vscode/
+*.swp

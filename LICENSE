@@ -1,0 +1,33 @@
+HiveAI Router — the inference gateway for the Hive product line.
+Copyright (c) 2026 Weir Social. All rights reserved.
+
+This software and its source code are the proprietary work product of
+Weir Social ("the Company"). Unauthorized copying, distribution,
+sublicensing, modification, or resale of this software, in whole or in
+part, is strictly prohibited.
+
+sublicensing, modification, or resale of this software, in whole or in
+part, is strictly prohibited.
+
+NO LICENSE IS GRANTED TO USE, COPY, MODIFY, OR DISTRUTE THIS SOFTWARE
+EXCEPT UNDER A SEPARATE WRITTEN AGREEMENT WITH THE COMPANY.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR
+ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---
+NOTE TO MAINTAINERS
+-------------------
+This file intentionally ships as an "All Rights Reserved" proprietary
+license so the Company can choose its final go-to-market terms freely
+(proprietary SaaS source, BSL, dual-licensing, or your own open-source
+terms). Because the Company is the sole author of every line in this
+repository, you may replace this file with any license you select
+without obligations to any third party. If you accept external
+contributions, require a Contributor License Agreement first (see
+CONTRIBUTING.md) to keep this freedom intact.
+
+Replace "Weir Social" above with the exact registered legal name of the
+Company before first commercial distribution.

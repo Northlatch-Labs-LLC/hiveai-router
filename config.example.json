@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "server": { "port": 20129, "bind": "127.0.0.1", "allow_remote": false },
+  "providers": {
+    "nvidia": {
+      "base_url": "https://integrate.api.nvidia.com/v1",
+      "accounts": [
+        { "name": "main", "api_key": "nvapi-..." },
+        { "name": "spare", "api_key_file": "/home/me/.secrets/nvidia2.key" }
+      ],
+      "models": ["z-ai/glm-5.3-flash", "meta/llama-4-70b"]
+    },
+    "openai-compat-mirror": {
+      "base_url": "https://api.other-provider.example",
+      "accounts": [{ "name": "cheap", "api_key": "sk-..." }],
+      "models": ["z-ai/glm-5.3-flash"]
+    },
+    "self-hosted": {
+      "base_url": "http://10.0.0.4:8080/v1",
+      "accounts": [{ "name": "vllm", "api_key": "local-token" }],
+      "models": ["z-ai/glm-5.3-flash"]
+    }
+  },
+  "routing": {
+    "z-ai/glm-5.3-flash": ["nvidia", "self-hosted", "openai-compat-mirror"]
+  },
+  "keys": {
+    "sk-hiveai-hive-office-01": { "name": "Hive (this machine)" },
+    "sk-hiveai-customer-abc":   { "name": "Customer ABC", "allow_models": ["z-ai/glm-5.3-flash"] }
+  },
+  "policy": { "max_retries": 4, "cooldown_seconds": 30 }
+}
