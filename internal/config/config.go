@@ -58,6 +58,19 @@ type Config struct {
 	// billing authority: every key meters its own usage.
 	Keys map[string]ClientKey `json:"keys"`
 
+	// Plans are the sellable tiers the customer portal offers. Plan
+	// ids double as the Stripe product/lookup key.
+	Plans map[string]Plan `json:"plans,omitempty"`
+
+	// Billing connects the customer portal to Stripe. All fields are
+	// optional at boot; the portal activates the moment a secret key
+	// is present.
+	Billing Billing `json:"billing,omitempty"`
+
+	// Admin holds the operator credential for the management API and
+	// dashboard. Generated on first boot when empty.
+	Admin Admin `json:"admin,omitempty"`
+
 	// Policy caps behavior globally.
 	Policy Policy `json:"policy"`
 }
@@ -104,6 +117,10 @@ type Account struct {
 
 // ClientKey is one client's credential and routing scope.
 type ClientKey struct {
+	// ID is the stable management handle. The raw key is the map key
+	// and is only ever shown once at creation; UI flows address keys
+	// by ID.
+	ID string `json:"id,omitempty"`
 	// Name labels the key in the dashboard/ledger.
 	Name string `json:"name,omitempty"`
 	// AllowModels restricts which models the key may request.
@@ -111,8 +128,110 @@ type ClientKey struct {
 	AllowModels []string `json:"allow_models,omitempty"`
 	// Disabled keys stop authenticating immediately.
 	Disabled bool `json:"disabled,omitempty"`
+	// BudgetTokensMonth caps this key's monthly token spend
+	// (prompt + completion). 0 = unlimited.
+	BudgetTokensMonth int64 `json:"budget_tokens_month,omitempty"`
+	// Plan records the plan a purchase assigned (portal-issued keys).
+	Plan string `json:"plan,omitempty"`
 	// CreatedAt for display.
 	CreatedAt string `json:"created_at,omitempty"`
+}
+
+// Plan is one sellable portal tier.
+type Plan struct {
+	// Name shown in the portal.
+	Name string `json:"name"`
+	// Description is the marketing line under the name.
+	Description string `json:"description,omitempty"`
+	// PriceCents in the plan currency.
+	PriceCents int64 `json:"price_cents"`
+	// Currency is a 3-letter ISO code (usd, eur …).
+	Currency string `json:"currency"`
+	// TokensMonth is the monthly token budget issued with the key.
+	TokensMonth int64 `json:"tokens_month"`
+	// AllowModels scopes the issued key; empty = the whole catalog.
+	AllowModels []string `json:"allow_models,omitempty"`
+	// Active plans are purchasable in the portal.
+	Active bool `json:"active"`
+}
+
+// Billing connects the customer portal to Stripe. Standard-library
+// REST only — no SDK. Test keys (sk_test_/whsec_ from the Stripe
+// dashboard) run the entire flow against Stripe's test mode.
+type Billing struct {
+	// StripeSecretKey (sk_test_… / sk_live_…) authorizes server-side
+	// REST calls: creating checkout sessions, verifying payments.
+	StripeSecretKey string `json:"stripe_secret_key,omitempty"`
+	// StripeSecretKeyFile reads the secret from a file instead.
+	StripeSecretKeyFile string `json:"stripe_secret_key_file,omitempty"`
+	// PublishableKey (pk_test_… / pk_live_…) is handed to the portal
+	// page for display; the router never needs it server-side.
+	PublishableKey string `json:"publishable_key,omitempty"`
+	// WebhookSecret (whsec_…) verifies /webhooks/stripe signatures.
+	WebhookSecret string `json:"webhook_secret,omitempty"`
+	// WebhookSecretFile reads it from a file instead.
+	WebhookSecretFile string `json:"webhook_secret_file,omitempty"`
+}
+
+// ResolveStripeSecret returns the effective secret key, if any.
+func (b Billing) ResolveStripeSecret() (string, error) {
+	return resolveSecret(b.StripeSecretKey, b.StripeSecretKeyFile)
+}
+
+// ResolveWebhookSecret returns the webhook signing secret, if any.
+func (b Billing) ResolveWebhookSecret() (string, error) {
+	return resolveSecret(b.WebhookSecret, b.WebhookSecretFile)
+}
+
+// Configured reports whether the portal can take real payments.
+func (b Billing) Configured() bool {
+	s, err := b.ResolveStripeSecret()
+	return err == nil && s != ""
+}
+
+func resolveSecret(inline, file string) (string, error) {
+	if v := strings.TrimSpace(inline); v != "" {
+		return v, nil
+	}
+	if file != "" {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			return "", fmt.Errorf("read %s: %w", file, err)
+		}
+		return strings.TrimSpace(string(raw)), nil
+	}
+	return "", nil
+}
+
+// Admin is the operator credential for /admin/*.
+type Admin struct {
+	// Token is generated on first boot (crypto/rand, 48 hex chars)
+	// and printed in the startup banner. Change it any time.
+	Token string `json:"token,omitempty"`
+	// TokenFile reads the operator token from a file instead.
+	TokenFile string `json:"token_file,omitempty"`
+}
+
+// ResolveToken returns the effective admin token: the HIVEAI_TOKEN
+// env override wins, then token_file, then the persisted token.
+func (a Admin) ResolveToken() (string, error) {
+	if v := strings.TrimSpace(os.Getenv(EnvToken)); v != "" {
+		return v, nil
+	}
+	return resolveSecret(a.Token, a.TokenFile)
+}
+
+// Default returns fresh-install settings.
+func Default() Config {
+	return Config{
+		SchemaVersion: SchemaVersion,
+		Server:        ServerConfig{Port: DefaultPort, Bind: "127.0.0.1"},
+		Providers:     map[string]Provider{},
+		Routing:       map[string][]string{},
+		Keys:          map[string]ClientKey{},
+		Plans:         map[string]Plan{},
+		Policy:        Policy{MaxRetries: 4, CooldownSeconds: 30},
+	}
 }
 
 // Policy guards the router itself.
@@ -124,18 +243,6 @@ type Policy struct {
 	// long before it is tried again. Default 30.
 	CooldownSeconds int `json:"cooldown_seconds,omitempty"`
 	// IdleShutdownSeconds is unused in v0.1 (reserved).
-}
-
-// Default returns fresh-install settings.
-func Default() Config {
-	return Config{
-		SchemaVersion: SchemaVersion,
-		Server:        ServerConfig{Port: DefaultPort, Bind: "127.0.0.1"},
-		Providers:     map[string]Provider{},
-		Routing:       map[string][]string{},
-		Keys:          map[string]ClientKey{},
-		Policy:        Policy{MaxRetries: 4, CooldownSeconds: 30},
-	}
 }
 
 // Home returns the state directory (HIVEAI_HOME or ~/.hiveai).
@@ -217,6 +324,9 @@ func (c *Config) applyDefaults() error {
 	if c.Keys == nil {
 		c.Keys = map[string]ClientKey{}
 	}
+	if c.Plans == nil {
+		c.Plans = map[string]Plan{}
+	}
 	if c.Policy.MaxRetries <= 0 {
 		c.Policy.MaxRetries = 4
 	}
@@ -291,6 +401,42 @@ func (c *Config) Validate() error {
 				return fmt.Errorf("routing model %q references unknown provider %q", model, pname)
 			}
 		}
+	}
+	for id, plan := range c.Plans {
+		if !providerNameRE.MatchString(id) {
+			return fmt.Errorf("plan %q: id must be lowercase letters, digits, dashes", id)
+		}
+		if strings.TrimSpace(plan.Name) == "" {
+			return fmt.Errorf("plan %q: name required", id)
+		}
+		if plan.PriceCents < 0 {
+			return fmt.Errorf("plan %q: price cannot be negative", id)
+		}
+		cur := strings.ToLower(strings.TrimSpace(plan.Currency))
+		if cur == "" {
+			cur = "usd"
+		}
+		if len(cur) != 3 {
+			return fmt.Errorf("plan %q: currency must be a 3-letter code", id)
+		}
+		if plan.TokensMonth < 0 {
+			return fmt.Errorf("plan %q: token budget cannot be negative", id)
+		}
+		for _, m := range plan.AllowModels {
+			if !modelNameRE.MatchString(m) {
+				return fmt.Errorf("plan %q: invalid model id %q", id, m)
+			}
+		}
+	}
+	if s, err := c.Billing.ResolveStripeSecret(); err != nil {
+		return fmt.Errorf("billing: %w", err)
+	} else if s != "" && !strings.HasPrefix(s, "sk_") {
+		return fmt.Errorf("billing: stripe_secret_key must start with sk_")
+	}
+	if s, err := c.Billing.ResolveWebhookSecret(); err != nil {
+		return fmt.Errorf("billing: %w", err)
+	} else if s != "" && !strings.HasPrefix(s, "whsec_") {
+		return fmt.Errorf("billing: webhook_secret must start with whsec_")
 	}
 	return nil
 }
@@ -400,6 +546,11 @@ func cloneConfig(c Config) Config {
 	for k, v := range c.Keys {
 		v.AllowModels = append([]string(nil), v.AllowModels...)
 		out.Keys[k] = v
+	}
+	out.Plans = make(map[string]Plan, len(c.Plans))
+	for k, v := range c.Plans {
+		v.AllowModels = append([]string(nil), v.AllowModels...)
+		out.Plans[k] = v
 	}
 	return out
 }

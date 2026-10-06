@@ -19,6 +19,7 @@ import (
 type Record struct {
 	Time             string `json:"time"` // RFC3339
 	Key              string `json:"key"`  // masked client key (last 4)
+	KeyID            string `json:"key_id,omitempty"`
 	KeyName          string `json:"key_name,omitempty"`
 	Model            string `json:"model"`
 	Provider         string `json:"provider"`
@@ -26,6 +27,14 @@ type Record struct {
 	PromptTokens     int    `json:"prompt_tokens"`
 	CompletionTokens int    `json:"completion_tokens"`
 	Status           int    `json:"status"` // HTTP status the client received
+}
+
+// Month is the "2006-01" prefix of a record's timestamp.
+func (r Record) Month() string {
+	if len(r.Time) >= 7 {
+		return r.Time[:7]
+	}
+	return ""
 }
 
 // MaskKey renders a client key for storage: only the last 4

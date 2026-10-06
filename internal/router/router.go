@@ -214,6 +214,36 @@ func (r *Router) RoutedModels() []string {
 	return out
 }
 
+// AccountHealth is one account's routing state for the dashboard.
+type AccountHealth struct {
+	Account  string `json:"account"`
+	Disabled bool   `json:"disabled"`
+	Cooling  bool   `json:"cooling"`
+	RetryAt  string `json:"retry_at,omitempty"`
+}
+
+// HealthSnapshot reports per-provider account health (cooldowns).
+func (r *Router) HealthSnapshot() map[string][]AccountHealth {
+	cfg := r.Cfg.Get()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := time.Now()
+	out := make(map[string][]AccountHealth, len(cfg.Providers))
+	for name, p := range cfg.Providers {
+		accounts := make([]AccountHealth, 0, len(p.Accounts))
+		for _, a := range p.Accounts {
+			h := AccountHealth{Account: a.Name, Disabled: a.Disabled}
+			if until, ok := r.cooldown[name+"/"+a.Name]; ok && now.Before(until) {
+				h.Cooling = true
+				h.RetryAt = until.UTC().Format(time.RFC3339)
+			}
+			accounts = append(accounts, h)
+		}
+		out[name] = accounts
+	}
+	return out
+}
+
 func sortStrings(s []string) {
 	for i := 1; i < len(s); i++ {
 		for j := i; j > 0 && s[j] < s[j-1]; j-- {
